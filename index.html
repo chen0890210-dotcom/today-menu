@@ -698,11 +698,10 @@ function hasBanned(r){return NO.test(r.name+r.ing.join("")+r.steps.join("")+r.ti
 const TODAY=keyOf(new Date());
 const SLOTS=["l1","l2","d1","d2"];        // lunch two dishes, dinner two dishes
 const ALLF=SLOTS.concat(["l","d","b"]);   // older records used b/l/d
-let db=null, sample=null;
+let db=null;
 let online=[];   // recipes added from the web
 let days={};     // date -> {l1,l2,d1,d2}
 let viewing=TODAY;
-let fetching=false, autoTried=false;
 
 function pool(){return M_ORDER.concat(online)}
 function lastUsed(){const map={};for(const k of Object.keys(days).sort()){const v=days[k];for(const f of ALLF)if(v[f])map[v[f].name]=k}return map}
@@ -806,35 +805,6 @@ async function swap(slot,btn){
     await db.doc("days/"+TODAY).update({[slot]:r,["ok_"+slot]:false}); days[TODAY][slot]=r; (days[TODAY].ok||(days[TODAY].ok={}))[slot]=false; render();
   }catch(e){notice("換菜沒有成功，請稍後再試。")}
   btn.disabled=false;
-}
-
-async function fetchOnline(auto){
-  if(fetching||!sample||!db)return;
-  fetching=true;const btn=document.getElementById("fetchBtn");btn.disabled=true;btn.textContent="正在上網找新菜…";
-  notice(auto?"菜色快輪完了，正在自動上網補充新食譜…":"正在上網找新食譜，大約需要半分鐘…");
-  try{
-    const names=pool().map(r=>r.name).join("、");
-    const prompt=`你是家常料理食譜編輯。請產生16道全新的午晚餐家常菜：8道主菜（kind=main）、8道配菜或湯品（kind=side，例如炒青菜、蛋料理、豆腐、涼拌、湯），使用繁體中文（台灣用語），份量皆為2人份，作法適合一般家庭廚房。
-規定：絕對不可使用紅蘿蔔（胡蘿蔔），食材、步驟、訣竅都不能出現。
-風格平均分配三類：t=台灣家常、m=中西異國（西式、日式、韓式、東南亞等）、h=健康減脂（少油少鹽、高蛋白）。
-不可與下列已有菜名重複或只是換名字：${names}
-只回傳JSON，格式：{"dishes":[R...]}，其中R為{"name":"菜名","kind":"main|side","style":"t|m|h","kcal":每人份大卡整數,"mins":製作分鐘整數,"ing":["食材與份量",...],"steps":["步驟",...4到6步],"tip":"一句實用小訣竅"}`;
-    const res=await sample.json(prompt,{modelTier:"default",cache:false});
-    const add=[];
-    for(const raw of (res&&res.dishes)||[]){
-      const r=clean({...raw,online:true});
-      if(!r||r.ing.length<2||r.steps.length<2||hasBanned(r))continue;
-      if(pool().some(x=>x.name===r.name)||add.some(x=>x.name===r.name))continue;
-      add.push(r);
-    }
-    for(const r of add){const at=new Date().toISOString();await db.doc("recipes/r"+hashStr(r.name)).set({...r,meal:"m",addedAt:at});online.push({...r,addedAt:at})}
-    notice(add.length?`已加入 ${add.length} 道新菜，之後幾天的菜單會用到它們。`:"這次沒有找到可用的新菜，晚點再試一次。");
-    render();
-  }catch(e){
-    if(e&&e.code==="not_granted"){btn.hidden=true;notice("")}
-    else notice(e&&e.code==="rate_limited"?"上網太頻繁了，請過一會兒再試。":"上網找新菜沒有成功，請稍後再試。");
-  }
-  fetching=false;btn.disabled=false;btn.textContent="上網找新菜色";
 }
 
 // Netlify version: records live in this browser (localStorage)
